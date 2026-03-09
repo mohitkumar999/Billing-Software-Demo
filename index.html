@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Hospital OPD Bill Generator</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+/* ===== BILL AREA ===== */
+#printArea {
+    width: 190mm;
+    min-height: 277mm;
+    background: white;
+    padding: 10mm;
+    margin: auto;
+    box-sizing: border-box;
+}
+
+/* HEADER */
+.header {
+    display: grid;
+    grid-template-columns: 30mm auto 30mm;
+    align-items: center;
+    border-bottom: 2px solid black;
+    padding-bottom: 4mm;
+    margin-bottom: 4mm;
+}
+
+.logo {
+    width: 26mm;
+    height: 26mm;
+    object-fit: contain;
+}
+
+.auto-logo {
+    width: 24mm;
+    height: 24mm;
+    background-color: #2563eb;
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 24px;
+    text-align: center;
+    line-height: 1;
+    border: 2px solid #1e40af;
+}
+
+.hospitalInfo {
+    text-align: center;
+}
+
+.hospitalInfo h1 {
+    font-size: 22px;
+    font-weight: bold;
+    margin: 0;
+}
+
+.hospitalInfo p {
+    font-size: 11px;
+    margin: 1px 0;
+}
+
+.qrBox {
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* TITLE */
+.billTitle {
+    text-align: center;
+    font-weight: bold;
+    border-top: 1px solid black;
+    border-bottom: 1px solid black;
+    padding: 4px;
+    margin-bottom: 6px;
+}
+
+/* INFO GRID */
+.infoGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 5px;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+/* TABLE */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+
+table th {
+    border: 1px solid black;
+    padding: 5px;
+    background: #eee;
+}
+
+table td {
+    border: 1px solid black;
+    padding: 5px;
+    text-align: center;
+}
+
+/* AMOUNT */
+.amountSection {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.words {
+    font-style: italic;
+    font-weight: bold;
+    margin-top: 4px;
+}
+
+.footer {
+    margin-top: 50px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    align-items: flex-end;
+}
+
+.sign-box {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.signature-img {
+    height: 30px;
+    object-fit: contain;
+}
+
+/* ===== PRINT SETTINGS ===== */
+@page {
+    size: A4 portrait;
+    margin: 10mm;
+}
+
+@media print {
+    body {
+        background: white;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .main-wrapper {
+        display: block !important;
+        height: auto !important;
+    }
+
+    .preview-pane {
+        width: 100% !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .preview-pane > div {
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    #printArea {
+        width: 190mm !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+    }
+}
+</style>
+</head>
+
+<body class="bg-gray-100 flex flex-col h-screen" onload="initApp()">
+
+<datalist id="doctorList"></datalist>
+<datalist id="deptList"></datalist>
+<datalist id="serviceList"></datalist>
+
+<div class="no-print bg-white shadow-md p-4 flex gap-4 z-10">
+    <button onclick="switchTab('billTab')" id="btnBillTab" class="px-4 py-2 bg-blue-600 text-white rounded font-bold transition-colors">Bill Entry</button>
+    <button onclick="switchTab('historyTab')" id="btnHistoryTab" class="px-4 py-2 bg-gray-200 text-gray-700 rounded font-bold hover:bg-gray-300 transition-colors">History</button>
+    <button onclick="switchTab('mastersTab')" id="btnMastersTab" class="px-4 py-2 bg-gray-200 text-gray-700 rounded font-bold hover:bg-gray-300 transition-colors">Manage Lists</button>
+    <button onclick="switchTab('settingsTab')" id="btnSettingsTab" class="px-4 py-2 bg-gray-200 text-gray-700 rounded font-bold hover:bg-gray-300 transition-colors">Settings</button>
+</div>
+
+<div id="billTab" class="main-wrapper flex flex-1 overflow-hidden">
+    
+    <div class="no-print w-1/2 p-6 overflow-auto">
+        <div class="bg-white shadow-lg rounded-xl p-6">
+            <h2 class="text-xl font-semibold mb-4">OPD Bill Entry</h2>
+
+            <div class="grid grid-cols-2 gap-2 mb-4">
+                <input id="billNo" placeholder="Bill No (Auto)" class="border p-2 rounded w-full font-bold text-blue-800" oninput="updatePreview()">
+                <input type="datetime-local" id="billDateTime" class="border p-2 rounded w-full" onchange="updatePreview()">
+                
+                <input id="uhid" placeholder="UHID" class="border p-2 rounded w-full" oninput="updatePreview()">
+                <input id="name" placeholder="Patient Name*" class="border p-2 rounded w-full font-bold" oninput="updatePreview()">
+                
+                <div class="flex gap-2 w-full">
+                    <input id="age" type="number" placeholder="Age" class="border p-2 rounded w-1/2" oninput="updatePreview()" min="0">
+                    <select id="gender" class="border p-2 rounded w-1/2 bg-white" onchange="updatePreview()">
+                        <option value="">Sex</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                
+                <input id="mobile" type="tel" maxlength="10" placeholder="Mobile (10 digits)" class="border p-2 rounded w-full" oninput="this.value = this.value.replace(/[^0-9]/g, ''); updatePreview()">
+                
+                <input id="guardian" placeholder="Guardian Name" class="border p-2 rounded w-full" oninput="updatePreview()">
+                
+                <input id="doctor" list="doctorList" placeholder="Consultant" class="border p-2 rounded w-full" oninput="updatePreview()">
+                
+                <input id="dept" list="deptList" placeholder="Department" class="col-span-2 border p-2 rounded w-full" oninput="updatePreview()">
+            </div>
+
+            <div class="bg-blue-50 p-4 rounded border border-blue-200 mb-4">
+                <h3 class="font-bold text-sm mb-2 text-blue-800">Add Services</h3>
+                <div class="grid grid-cols-12 gap-2 mb-2">
+                    <input id="serviceName" list="serviceList" placeholder="Service Name*" class="col-span-4 border p-2 rounded text-sm" onchange="autoFillRate()">
+                    <input id="serviceQty" type="number" placeholder="Qty" value="1" class="col-span-2 border p-2 rounded text-sm">
+                    <input id="serviceRate" type="number" placeholder="Rate" class="col-span-2 border p-2 rounded text-sm">
+                    <input id="serviceDisc" type="number" placeholder="Disc(₹)" class="col-span-2 border p-2 rounded text-sm">
+                    <button onclick="addService()" class="col-span-2 bg-blue-600 text-white rounded text-sm font-bold hover:bg-blue-700">Add</button>
+                </div>
+
+                <table class="w-full text-sm mt-2">
+                    <thead class="bg-blue-200 text-blue-900">
+                        <tr>
+                            <th class="text-left p-1">Service</th>
+                            <th class="p-1">Qty</th>
+                            <th class="p-1">Rate</th>
+                            <th class="p-1">Net</th>
+                            <th class="p-1">Act</th>
+                        </tr>
+                    </thead>
+                    <tbody id="serviceEntryList" class="bg-white">
+                        </tbody>
+                </table>
+            </div>
+
+            <div class="flex gap-2 mt-4">
+                <button onclick="validateAndProcess('print')" class="flex-1 bg-black hover:bg-gray-800 text-white font-bold py-2 rounded transition-colors shadow">Print Bill</button>
+                <button onclick="validateAndProcess('pdf')" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded transition-colors shadow">Download PDF</button>
+                <button onclick="resetFields()" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded transition-colors shadow">Next Patient</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="preview-pane w-1/2 p-6 overflow-auto">
+        <div class="bg-white shadow-lg rounded-xl p-6 flex justify-center">
+            <div id="printArea">
+                <div class="header">
+                    <img src="" id="pLogo" class="logo" alt="Logo" style="display:none;">
+                    <div id="pAutoLogo" class="auto-logo" style="display:none;"></div>
+
+                    <div class="hospitalInfo">
+                        <h1 id="pHospitalName">ARYAVART HOSPITAL</h1>
+                        <p id="pAddress1">N.H-58 Near Toll Plaza Roorkee Road</p>
+                        <p id="pAddress2">Daurala, Meerut (U.P.)</p>
+                        <p id="pPhone">PH : +91-7055218361</p>
+                    </div>
+                    
+                    <div class="qrBox">
+                        <div id="qrcode"></div>
+                    </div>
+                </div>
+
+                <div class="billTitle">OPD Procedure / Cum Bill Receipt</div>
+
+                <div class="infoGrid">
+                    <div>Bill No : <span id="pBill"></span></div>
+                    <div>UHID : <span id="pUhid"></span></div>
+                    <div>Patient Name : <span id="pName" class="font-bold"></span></div>
+                    <div>Age/Sex : <span id="pAge"></span></div>
+                    <div>Mobile : <span id="pMobile"></span></div>
+                    <div>Date & Time : <span id="date"></span></div>
+                    <div>Guardian Name : <span id="pGuardian"></span></div>
+                    <div>Department : <span id="pDept"></span></div>
+                    <div>Consultant : <span id="pDoctor"></span></div>
+                </div>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="text-left">Services</th>
+                            <th>Qty</th>
+                            <th>Rate</th>
+                            <th>Amount</th>
+                            <th>Discount</th>
+                            <th>Net Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pServicesTableBody">
+                        </tbody>
+                </table>
+
+                <div class="amountSection border-t border-black pt-2">
+                    Total Amount : ₹ <span id="pTotal">0.00</span><br>
+                    Total Discount : ₹ <span id="pDiscShow">0.00</span><br>
+                    <b>Received Amount : ₹ <span id="pReceived">0.00</span></b>
+                    
+                    <div class="words" id="pWords">Rupees Zero Only</div>
+                </div>
+
+                <div class="footer">
+                    <div>Received With Thanks</div>
+                    <div class="sign-box">
+                        <img id="pSignature" src="" class="signature-img" style="display:none;" alt="Signature">
+                        <div>Authorised Signatory</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="historyTab" class="hidden flex-1 overflow-auto p-6 bg-gray-100 no-print">
+    <div class="bg-white shadow-lg rounded-xl p-8 max-w-4xl mx-auto">
+        <div class="flex justify-between items-center mb-6 border-b pb-2">
+            <h2 class="text-2xl font-bold">Billing History</h2>
+            <button onclick="clearHistory()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold py-1 px-3 rounded transition-colors text-sm">Clear History</button>
+        </div>
+        
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-gray-800 text-white">
+                    <tr>
+                        <th class="p-3 border border-gray-700">Bill No</th>
+                        <th class="p-3 border border-gray-700">Date & Time</th>
+                        <th class="p-3 border border-gray-700">Patient Name</th>
+                        <th class="p-3 border border-gray-700">Total Amount</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTableBody" class="text-sm">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="mastersTab" class="hidden flex-1 overflow-auto p-6 bg-gray-100 no-print">
+    <div class="grid grid-cols-2 gap-6 max-w-6xl mx-auto">
+        
+        <div class="bg-white shadow-lg rounded-xl p-6">
+            <h2 class="text-xl font-bold mb-4 border-b pb-2">Manage Doctors & Departments</h2>
+            
+            <div class="flex gap-2 mb-4">
+                <input id="newDocName" placeholder="Doctor Name (e.g. Dr. A. Sharma)" class="border p-2 rounded flex-1">
+                <input id="newDocDept" placeholder="Department" class="border p-2 rounded flex-1">
+                <button id="btnSaveDoc" onclick="addMasterDoctor()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded transition-colors">Add</button>
+            </div>
+
+            <div class="overflow-y-auto max-h-96 border rounded">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-100 sticky top-0">
+                        <tr>
+                            <th class="p-2 border-b">Doctor Name</th>
+                            <th class="p-2 border-b">Department</th>
+                            <th class="p-2 border-b text-center w-24">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="masterDocsTableBody">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="bg-white shadow-lg rounded-xl p-6">
+            <h2 class="text-xl font-bold mb-4 border-b pb-2">Manage Services & Rates</h2>
+            
+            <div class="flex gap-2 mb-4">
+                <input id="newServName" placeholder="Service Name (e.g. X-Ray)" class="border p-2 rounded flex-1">
+                <input id="newServRate" type="number" placeholder="Default Rate (₹)" class="border p-2 rounded w-32">
+                <button id="btnSaveServ" onclick="addMasterService()" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded transition-colors">Add</button>
+            </div>
+
+            <div class="overflow-y-auto max-h-96 border rounded">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-100 sticky top-0">
+                        <tr>
+                            <th class="p-2 border-b">Service Name</th>
+                            <th class="p-2 border-b">Default Rate</th>
+                            <th class="p-2 border-b text-center w-24">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="masterServsTableBody">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+        
+    </div>
+</div>
+
+<div id="settingsTab" class="hidden flex-1 overflow-auto p-6 bg-gray-100 no-print">
+    <div class="bg-white shadow-lg rounded-xl p-8 max-w-2xl mx-auto">
+        <h2 class="text-2xl font-bold mb-6 border-b pb-2">Printing & Hospital Settings</h2>
+        <div class="grid grid-cols-1 gap-4">
+            <div><label class="block text-sm font-semibold mb-1">Hospital Name</label><input id="setHospitalName" class="w-full border p-2 rounded"></div>
+            <div><label class="block text-sm font-semibold mb-1">Address Line 1</label><input id="setAddress1" class="w-full border p-2 rounded"></div>
+            <div><label class="block text-sm font-semibold mb-1">Address Line 2 (City, State)</label><input id="setAddress2" class="w-full border p-2 rounded"></div>
+            <div><label class="block text-sm font-semibold mb-1">Phone Number</label><input id="setPhone" class="w-full border p-2 rounded"></div>
+
+            <div class="mt-4 p-4 border rounded bg-gray-50">
+                <label class="block text-sm font-semibold mb-1">Hospital Logo (Small JPG/PNG)</label>
+                <input type="file" id="setLogoFile" accept="image/*" class="w-full text-sm">
+            </div>
+
+            <div class="mt-2 p-4 border rounded bg-gray-50">
+                <label class="block text-sm font-semibold mb-1">Authorized Signature (Small PNG transparent)</label>
+                <input type="file" id="setSignatureFile" accept="image/*" class="w-full text-sm">
+            </div>
+
+            <button onclick="saveSettings()" class="mt-6 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded transition-colors w-full">Save & Apply Settings</button>
+            <p id="saveMessage" class="text-green-600 text-center font-bold mt-2 hidden">Settings Saved Successfully!</p>
+            <hr class="my-4">
+            <button onclick="clearSettings()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold py-2 px-4 rounded transition-colors w-full">Reset Settings to Default (Clears Images)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// --- GLOBAL VARIABLES ---
+let billServices = [];
+
+// Managed lists
+let masterDoctors = [];
+let masterServices = [];
+let serviceRatePresets = {}; 
+
+// Edit tracking variables
+let currentEditDocIndex = -1;
+let currentEditServIndex = -1;
+
+// --- INIT APP ---
+function initApp() {
+    loadSettings();
+    loadMasters(); 
+    renderHistory();
+    
+    setCurrentDateTime();
+    
+    let nextBillNo = (parseInt(localStorage.getItem('lastBillNo')) || 1000) + 1;
+    document.getElementById("billNo").value = nextBillNo;
+    
+    updatePreview();
+}
+
+function setCurrentDateTime() {
+    let now = new Date();
+    let year = now.getFullYear();
+    let month = String(now.getMonth() + 1).padStart(2, '0');
+    let day = String(now.getDate()).padStart(2, '0');
+    let hours = String(now.getHours()).padStart(2, '0');
+    let minutes = String(now.getMinutes()).padStart(2, '0');
+    document.getElementById("billDateTime").value = `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+// --- TABS LOGIC ---
+function switchTab(tabId) {
+    const tabs = ['billTab', 'historyTab', 'mastersTab', 'settingsTab'];
+    const btns = ['btnBillTab', 'btnHistoryTab', 'btnMastersTab', 'btnSettingsTab'];
+    
+    tabs.forEach(t => document.getElementById(t).classList.add('hidden'));
+    btns.forEach(b => {
+        document.getElementById(b).classList.replace('bg-blue-600', 'bg-gray-200');
+        document.getElementById(b).classList.replace('text-white', 'text-gray-700');
+    });
+
+    document.getElementById(tabId).classList.remove('hidden');
+    let activeBtn = 'btn' + tabId.charAt(0).toUpperCase() + tabId.slice(1);
+    document.getElementById(activeBtn).classList.replace('bg-gray-200', 'bg-blue-600');
+    document.getElementById(activeBtn).classList.replace('text-gray-700', 'text-white');
+}
+
+// --- MASTER DATA LOGIC (NEW TAB) ---
+function loadMasters() {
+    let storedDocs = localStorage.getItem('masterDoctors');
+    let storedServs = localStorage.getItem('masterServices');
+
+    if(storedDocs) {
+        masterDoctors = JSON.parse(storedDocs);
+    } else {
+        masterDoctors = [
+            {name: "Dr. A. Sharma", dept: "General Medicine"},
+            {name: "Dr. B. Singh", dept: "Orthopedics"}
+        ];
+    }
+
+    if(storedServs) {
+        masterServices = JSON.parse(storedServs);
+    } else {
+        masterServices = [
+            {name: "OPD Consultation", rate: 500},
+            {name: "X-Ray", rate: 400},
+            {name: "CBC Blood Test", rate: 250}
+        ];
+    }
+
+    updateDataLists();
+    renderMasters();
+}
+
+function saveMasters() {
+    localStorage.setItem('masterDoctors', JSON.stringify(masterDoctors));
+    localStorage.setItem('masterServices', JSON.stringify(masterServices));
+    updateDataLists();
+    renderMasters();
+}
+
+function updateDataLists() {
+    let docList = document.getElementById("doctorList");
+    let deptList = document.getElementById("deptList");
+    let servList = document.getElementById("serviceList");
+
+    docList.innerHTML = "";
+    deptList.innerHTML = "";
+    servList.innerHTML = "";
+    serviceRatePresets = {};
+
+    let uniqueDepts = new Set();
+
+    masterDoctors.forEach(d => {
+        docList.innerHTML += `<option value="${d.name}">`;
+        if(d.dept) uniqueDepts.add(d.dept);
+    });
+
+    uniqueDepts.forEach(dept => {
+        deptList.innerHTML += `<option value="${dept}">`;
+    });
+
+    masterServices.forEach(s => {
+        servList.innerHTML += `<option value="${s.name}">`;
+        serviceRatePresets[s.name] = s.rate;
+    });
+}
+
+function renderMasters() {
+    // Render Doctors
+    let docHtml = '';
+    masterDoctors.forEach((d, i) => {
+        docHtml += `<tr class="border-b hover:bg-gray-50">
+            <td class="p-2">${d.name}</td>
+            <td class="p-2">${d.dept}</td>
+            <td class="p-2 text-center whitespace-nowrap">
+                <button onclick="editMasterDoctor(${i})" class="text-blue-600 font-bold hover:text-blue-800 mr-2">Edit</button>
+                <button onclick="removeMasterDoctor(${i})" class="text-red-500 font-bold hover:text-red-700">X</button>
+            </td>
+        </tr>`;
+    });
+    document.getElementById("masterDocsTableBody").innerHTML = docHtml;
+
+    // Render Services
+    let servHtml = '';
+    masterServices.forEach((s, i) => {
+        servHtml += `<tr class="border-b hover:bg-gray-50">
+            <td class="p-2">${s.name}</td>
+            <td class="p-2">₹${s.rate}</td>
+            <td class="p-2 text-center whitespace-nowrap">
+                <button onclick="editMasterService(${i})" class="text-blue-600 font-bold hover:text-blue-800 mr-2">Edit</button>
+                <button onclick="removeMasterService(${i})" class="text-red-500 font-bold hover:text-red-700">X</button>
+            </td>
+        </tr>`;
+    });
+    document.getElementById("masterServsTableBody").innerHTML = servHtml;
+}
+
+// DOCTOR CRUD
+function editMasterDoctor(index) {
+    document.getElementById("newDocName").value = masterDoctors[index].name;
+    document.getElementById("newDocDept").value = masterDoctors[index].dept || '';
+    
+    currentEditDocIndex = index;
+    
+    let btn = document.getElementById("btnSaveDoc");
+    btn.innerText = "Update";
+    btn.classList.replace("bg-green-600", "bg-blue-600");
+    btn.classList.replace("hover:bg-green-700", "hover:bg-blue-700");
+}
+
+function addMasterDoctor() {
+    let name = document.getElementById("newDocName").value.trim();
+    let dept = document.getElementById("newDocDept").value.trim();
+    if(!name) { alert("Doctor Name is required."); return; }
+    
+    if (currentEditDocIndex > -1) {
+        // Update existing
+        masterDoctors[currentEditDocIndex] = {name, dept};
+        currentEditDocIndex = -1; // Reset
+        
+        // Reset Button
+        let btn = document.getElementById("btnSaveDoc");
+        btn.innerText = "Add";
+        btn.classList.replace("bg-blue-600", "bg-green-600");
+        btn.classList.replace("hover:bg-blue-700", "hover:bg-green-700");
+    } else {
+        // Add new
+        masterDoctors.push({name, dept});
+    }
+
+    document.getElementById("newDocName").value = '';
+    document.getElementById("newDocDept").value = '';
+    saveMasters();
+}
+
+function removeMasterDoctor(index) {
+    if(confirm("Remove this doctor?")) {
+        masterDoctors.splice(index, 1);
+        saveMasters();
+        
+        // If they deleted the one they were editing, reset the edit state
+        if(currentEditDocIndex === index) {
+            document.getElementById("newDocName").value = '';
+            document.getElementById("newDocDept").value = '';
+            currentEditDocIndex = -1;
+            let btn = document.getElementById("btnSaveDoc");
+            btn.innerText = "Add";
+            btn.classList.replace("bg-blue-600", "bg-green-600");
+            btn.classList.replace("hover:bg-blue-700", "hover:bg-green-700");
+        }
+    }
+}
+
+// SERVICE CRUD
+function editMasterService(index) {
+    document.getElementById("newServName").value = masterServices[index].name;
+    document.getElementById("newServRate").value = masterServices[index].rate;
+    
+    currentEditServIndex = index;
+    
+    let btn = document.getElementById("btnSaveServ");
+    btn.innerText = "Update";
+    btn.classList.replace("bg-green-600", "bg-blue-600");
+    btn.classList.replace("hover:bg-green-700", "hover:bg-blue-700");
+}
+
+function addMasterService() {
+    let name = document.getElementById("newServName").value.trim();
+    let rate = parseFloat(document.getElementById("newServRate").value) || 0;
+    if(!name) { alert("Service Name is required."); return; }
+
+    if (currentEditServIndex > -1) {
+        // Update existing
+        masterServices[currentEditServIndex] = {name, rate};
+        currentEditServIndex = -1; // Reset
+        
+        // Reset Button
+        let btn = document.getElementById("btnSaveServ");
+        btn.innerText = "Add";
+        btn.classList.replace("bg-blue-600", "bg-green-600");
+        btn.classList.replace("hover:bg-blue-700", "hover:bg-green-700");
+    } else {
+        // Add new
+        masterServices.push({name, rate});
+    }
+
+    document.getElementById("newServName").value = '';
+    document.getElementById("newServRate").value = '';
+    saveMasters();
+}
+
+function removeMasterService(index) {
+    if(confirm("Remove this service?")) {
+        masterServices.splice(index, 1);
+        saveMasters();
+        
+        // If they deleted the one they were editing, reset the edit state
+        if(currentEditServIndex === index) {
+            document.getElementById("newServName").value = '';
+            document.getElementById("newServRate").value = '';
+            currentEditServIndex = -1;
+            let btn = document.getElementById("btnSaveServ");
+            btn.innerText = "Add";
+            btn.classList.replace("bg-blue-600", "bg-green-600");
+            btn.classList.replace("hover:bg-blue-700", "hover:bg-green-700");
+        }
+    }
+}
+
+
+// --- BILL ENTRY SERVICES LOGIC ---
+function autoFillRate() {
+    let sName = document.getElementById("serviceName").value;
+    if(serviceRatePresets[sName] !== undefined) {
+        document.getElementById("serviceRate").value = serviceRatePresets[sName];
+    }
+}
+
+function addService() {
+    let name = document.getElementById("serviceName").value;
+    let qty = parseFloat(document.getElementById("serviceQty").value) || 1;
+    let rate = parseFloat(document.getElementById("serviceRate").value) || 0;
+    let disc = parseFloat(document.getElementById("serviceDisc").value) || 0;
+
+    if(!name) { alert("Please enter a service name."); return; }
+
+    let amount = rate * qty;
+    let net = amount - disc;
+
+    billServices.push({ name, qty, rate, amount, disc, net });
+
+    document.getElementById("serviceName").value = '';
+    document.getElementById("serviceQty").value = '1';
+    document.getElementById("serviceRate").value = '';
+    document.getElementById("serviceDisc").value = '';
+
+    renderServices();
+    updatePreview();
+}
+
+function removeService(index) {
+    billServices.splice(index, 1);
+    renderServices();
+    updatePreview();
+}
+
+function renderServices() {
+    let entryHtml = '';
+    billServices.forEach((s, i) => {
+        entryHtml += `
+            <tr class="border-b">
+                <td class="p-1">${s.name}</td>
+                <td class="p-1 text-center">${s.qty}</td>
+                <td class="p-1 text-center">₹${s.rate}</td>
+                <td class="p-1 text-center">₹${s.net}</td>
+                <td class="p-1 text-center"><button onclick="removeService(${i})" class="text-red-600 font-bold hover:text-red-800">X</button></td>
+            </tr>`;
+    });
+    document.getElementById("serviceEntryList").innerHTML = entryHtml;
+}
+
+// --- AMOUNT IN WORDS ---
+function numberToWords(num) {
+    if (num === 0) return "Zero";
+    let a = ['', 'One ', 'Two ', 'Three ', 'Four ', 'Five ', 'Six ', 'Seven ', 'Eight ', 'Nine ', 'Ten ', 'Eleven ', 'Twelve ', 'Thirteen ', 'Fourteen ', 'Fifteen ', 'Sixteen ', 'Seventeen ', 'Eighteen ', 'Nineteen '];
+    let b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    if ((num = num.toString()).length > 9) return 'overflow';
+    let n = ('000000000' + num).substr(-9).match(/^(\d{2})(\d{2})(\d{2})(\d{1})(\d{2})$/);
+    if (!n) return; let str = '';
+    str += (n[1] != 0) ? (a[Number(n[1])] || b[n[1][0]] + ' ' + a[n[1][1]]) + 'Crore ' : '';
+    str += (n[2] != 0) ? (a[Number(n[2])] || b[n[2][0]] + ' ' + a[n[2][1]]) + 'Lakh ' : '';
+    str += (n[3] != 0) ? (a[Number(n[3])] || b[n[3][0]] + ' ' + a[n[3][1]]) + 'Thousand ' : '';
+    str += (n[4] != 0) ? (a[Number(n[4])] || b[n[4][0]] + ' ' + a[n[4][1]]) + 'Hundred ' : '';
+    str += (n[5] != 0) ? ((str != '') ? 'and ' : '') + (a[Number(n[5])] || b[n[5][0]] + ' ' + a[n[5][1]]) : '';
+    return str.trim() + " Only";
+}
+
+// --- LIVE PREVIEW ---
+function updatePreview() {
+    let bill = document.getElementById("billNo").value;
+    let name = document.getElementById("name").value;
+    
+    // Combine Age and Gender for display
+    let age = document.getElementById("age").value;
+    let gender = document.getElementById("gender").value;
+    let ageSexStr = "";
+    if (age && gender) ageSexStr = `${age} Yrs / ${gender}`;
+    else if (age) ageSexStr = `${age} Yrs`;
+    else if (gender) ageSexStr = gender;
+    
+    document.getElementById("pBill").innerText = bill;
+    document.getElementById("pUhid").innerText = document.getElementById("uhid").value;
+    document.getElementById("pName").innerText = name;
+    document.getElementById("pAge").innerText = ageSexStr;
+    document.getElementById("pMobile").innerText = document.getElementById("mobile").value;
+    document.getElementById("pGuardian").innerText = document.getElementById("guardian").value;
+    
+    // Auto-fill department if a known doctor is selected
+    let selectedDoc = document.getElementById("doctor").value;
+    let docObj = masterDoctors.find(d => d.name === selectedDoc);
+    if(docObj && docObj.dept && !document.getElementById("dept").value) {
+        document.getElementById("dept").value = docObj.dept;
+    }
+
+    document.getElementById("pDoctor").innerText = document.getElementById("doctor").value;
+    document.getElementById("pDept").innerText = document.getElementById("dept").value;
+
+    let dateTimeVal = document.getElementById("billDateTime").value;
+    let finalDate = dateTimeVal ? new Date(dateTimeVal) : new Date();
+    document.getElementById("date").innerText = finalDate.toLocaleString('en-IN', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true
+    });
+
+    let previewHtml = '';
+    let grandTotalAmount = 0; let grandTotalDisc = 0; let grandTotalNet = 0;
+
+    if(billServices.length === 0) {
+        previewHtml = `<tr><td colspan="6" class="text-gray-400 py-4">No services added yet.</td></tr>`;
+    } else {
+        billServices.forEach(s => {
+            grandTotalAmount += s.amount; grandTotalDisc += s.disc; grandTotalNet += s.net;
+            previewHtml += `<tr><td class="text-left">${s.name}</td><td>${s.qty}</td><td>${s.rate}</td><td>${s.amount}</td><td>${s.disc}</td><td>${s.net}</td></tr>`;
+        });
+    }
+
+    document.getElementById("pServicesTableBody").innerHTML = previewHtml;
+    document.getElementById("pTotal").innerText = grandTotalAmount.toFixed(2);
+    document.getElementById("pDiscShow").innerText = grandTotalDisc.toFixed(2);
+    document.getElementById("pReceived").innerText = grandTotalNet.toFixed(2);
+    document.getElementById("pWords").innerText = "Rupees " + numberToWords(Math.round(grandTotalNet));
+
+    document.getElementById("qrcode").innerHTML = "";
+    if(name || bill || grandTotalNet > 0) {
+        new QRCode(document.getElementById("qrcode"), { text: `Patient:${name} | Bill:${bill} | Amt:Rs.${grandTotalNet}`, width: 80, height: 80 });
+    }
+}
+
+// --- PRINT / PDF & HISTORY LOGIC ---
+function validateAndProcess(action) {
+    let name = document.getElementById("name").value;
+    let bill = document.getElementById("billNo").value;
+    let mobile = document.getElementById("mobile").value;
+    
+    if(!bill) { alert("Bill Number is required!"); return; }
+    if(!name) { alert("Patient Name is required!"); return; }
+    
+    if(mobile && mobile.length !== 10) { 
+        alert("Please enter a valid 10-digit mobile number."); 
+        return; 
+    }
+    
+    if(billServices.length === 0) { alert("Please add at least one service to the bill."); return; }
+
+    saveToHistory(bill, name);
+    localStorage.setItem('lastBillNo', parseInt(bill));
+
+    if (action === 'print') {
+        window.print();
+    } else if (action === 'pdf') {
+        generatePDF(bill, name);
+    }
+}
+
+function generatePDF(bill, name) {
+    const element = document.getElementById('printArea');
+    
+    element.style.margin = '0'; 
+    element.style.padding = '10mm';
+
+    const opt = {
+        margin:       0,
+        filename:     `Bill_${bill}_${name.replace(/\s+/g, '_')}.pdf`,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
+    html2pdf().set(opt).from(element).save().then(() => {
+        element.style.margin = 'auto';
+    });
+}
+
+function saveToHistory(bill, name) {
+    let history = JSON.parse(localStorage.getItem('billHistory')) || [];
+    let dateStr = document.getElementById("date").innerText; 
+    let totalStr = document.getElementById("pReceived").innerText;
+
+    let existingIndex = history.findIndex(h => h.bill === bill);
+    let entry = { bill, date: dateStr, name, amount: totalStr };
+
+    if (existingIndex > -1) {
+        history[existingIndex] = entry; 
+    } else {
+        history.push(entry); 
+    }
+
+    localStorage.setItem('billHistory', JSON.stringify(history));
+    renderHistory();
+}
+
+function renderHistory() {
+    let history = JSON.parse(localStorage.getItem('billHistory')) || [];
+    let tbody = document.getElementById('historyTableBody');
+    
+    if (history.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-gray-500 font-bold bg-white">No billing history found.</td></tr>';
+        return;
+    }
+
+    let historyCopy = [...history].reverse(); 
+    let html = '';
+    historyCopy.forEach(h => {
+        html += `<tr class="border-b bg-white hover:bg-gray-50 transition-colors">
+            <td class="p-3 border">${h.bill}</td>
+            <td class="p-3 border">${h.date}</td>
+            <td class="p-3 border font-semibold">${h.name}</td>
+            <td class="p-3 border text-green-700 font-bold">₹${h.amount}</td>
+        </tr>`;
+    });
+    tbody.innerHTML = html;
+}
+
+function clearHistory() {
+    if(confirm("Are you sure you want to delete all past billing history? This cannot be undone.")) {
+        localStorage.removeItem('billHistory');
+        renderHistory();
+    }
+}
+
+function resetFields() {
+    const inputIds = ['uhid', 'name', 'age', 'gender', 'mobile', 'guardian', 'doctor', 'dept'];
+    inputIds.forEach(id => document.getElementById(id).value = '');
+    
+    billServices = [];
+    renderServices();
+
+    let nextBillNo = (parseInt(localStorage.getItem('lastBillNo')) || 1000) + 1;
+    document.getElementById("billNo").value = nextBillNo;
+    
+    setCurrentDateTime();
+
+    updatePreview();
+}
+
+// --- SETTINGS LOGIC ---
+function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = error => reject(error);
+    });
+}
+
+function getInitials(name) {
+    if (!name) return "H";
+    const words = name.trim().split(/\s+/);
+    if (words.length === 1) return words[0].substring(0, 2).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+async function saveSettings() {
+    const hName = document.getElementById('setHospitalName').value;
+    const addr1 = document.getElementById('setAddress1').value;
+    const addr2 = document.getElementById('setAddress2').value;
+    const phone = document.getElementById('setPhone').value;
+
+    localStorage.setItem('hospitalName', hName);
+    localStorage.setItem('address1', addr1);
+    localStorage.setItem('address2', addr2);
+    localStorage.setItem('phone', phone);
+
+    const logoFile = document.getElementById('setLogoFile').files[0];
+    if (logoFile) {
+        const logoBase64 = await fileToBase64(logoFile);
+        localStorage.setItem('logoImg', logoBase64);
+    }
+
+    const signFile = document.getElementById('setSignatureFile').files[0];
+    if (signFile) {
+        const signBase64 = await fileToBase64(signFile);
+        localStorage.setItem('signImg', signBase64);
+    }
+
+    const msg = document.getElementById('saveMessage');
+    msg.classList.remove('hidden');
+    setTimeout(() => msg.classList.add('hidden'), 3000);
+
+    document.getElementById('setLogoFile').value = '';
+    document.getElementById('setSignatureFile').value = '';
+
+    loadSettings();
+}
+
+function loadSettings() {
+    const hName = localStorage.getItem('hospitalName') || 'ARYAVART HOSPITAL';
+    const addr1 = localStorage.getItem('address1') || 'N.H-58 Near Toll Plaza Roorkee Road';
+    const addr2 = localStorage.getItem('address2') || 'Daurala, Meerut (U.P.)';
+    const phone = localStorage.getItem('phone') || 'PH : +91-7055218361';
+    const logoImg = localStorage.getItem('logoImg');
+    const signImg = localStorage.getItem('signImg');
+
+    document.getElementById('setHospitalName').value = hName;
+    document.getElementById('setAddress1').value = addr1;
+    document.getElementById('setAddress2').value = addr2;
+    document.getElementById('setPhone').value = phone;
+
+    document.getElementById('pHospitalName').innerText = hName;
+    document.getElementById('pAddress1').innerText = addr1;
+    document.getElementById('pAddress2').innerText = addr2;
+    document.getElementById('pPhone').innerText = phone;
+
+    const pLogo = document.getElementById('pLogo');
+    const pAutoLogo = document.getElementById('pAutoLogo');
+
+    if (logoImg) {
+        pLogo.src = logoImg;
+        pLogo.style.display = 'block';
+        pAutoLogo.style.display = 'none';
+    } else {
+        pLogo.style.display = 'none';
+        pAutoLogo.innerText = getInitials(hName);
+        pAutoLogo.style.display = 'flex';
+    }
+
+    const pSignature = document.getElementById('pSignature');
+    if (signImg) {
+        pSignature.src = signImg;
+        pSignature.style.display = 'block';
+    } else {
+        pSignature.style.display = 'none';
+    }
+}
+
+function clearSettings() {
+    if(confirm("Are you sure you want to clear all settings and images?")) {
+        localStorage.removeItem('hospitalName');
+        localStorage.removeItem('address1');
+        localStorage.removeItem('address2');
+        localStorage.removeItem('phone');
+        localStorage.removeItem('logoImg');
+        localStorage.removeItem('signImg');
+        loadSettings();
+        alert("Settings have been reset to default.");
+    }
+}
+</script>
+
+</body>
+</html>
